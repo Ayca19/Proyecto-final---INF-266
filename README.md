@@ -1,5 +1,14 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## Grupo 19
+
+Pasos para ejecutar el proyecto:
+
+1. Ejecuta `npm install`
+2. Crea un archivo `.env.local` con las credenciales de Supabase proporcionadas al grupo o consúltalas en el proyecto de Supabase: https://supabase.com/dashboard/project/tojdhksnoezjyqqzaqjf
+3. Ejecuta `npm run dev`
+4. Abre http://localhost:3000
+
 ## Getting Started
 
 First, run the development server:
@@ -13,6 +22,8 @@ pnpm dev
 # or
 bun dev
 ```
+
+
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
