@@ -18,7 +18,13 @@ import {
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { PartialType } from '@nestjs/mapped-types';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { IsBoolean, IsEmail, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import {
+  IsBoolean,
+  IsEmail,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+} from 'class-validator';
 import type { Response } from 'express';
 
 // Sedes administradas por este sistema (coincide con db_identificador
@@ -185,11 +191,158 @@ export class DocentesService {
 }
 
 // =====================================================================
+// HELPERS DE VISTA (HTML compartido: layout, estilos, escape)
+// =====================================================================
+
+// Evita inyección de HTML al imprimir valores del docente en la página
+function escapeHtml(valor: unknown): string {
+  const str = valor === null || valor === undefined ? '' : String(valor);
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+const ESTILOS = `
+  * { box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    margin: 0;
+    padding: 2.5rem;
+    background: linear-gradient(135deg, #eef2f7 0%, #e2e8f0 100%);
+    min-height: 100vh;
+    color: #1e293b;
+  }
+  .contenedor {
+    max-width: 1100px;
+    margin: 0 auto;
+    background: #fff;
+    border-radius: 16px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+    overflow: hidden;
+  }
+  .encabezado {
+    background: linear-gradient(135deg, #1e3a5f 0%, #2c5282 100%);
+    color: #fff;
+    padding: 2rem 2.5rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+  }
+  .encabezado h1 { margin: 0; font-size: 1.6rem; font-weight: 600; }
+  .encabezado p {
+    margin: 0.4rem 0 0;
+    opacity: 0.85;
+    font-size: 0.9rem;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+  }
+  .cuerpo { padding: 1.5rem 2.5rem 2.5rem; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+  thead th {
+    text-align: left;
+    padding: 12px 16px;
+    color: #64748b;
+    font-weight: 600;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    border-bottom: 2px solid #e2e8f0;
+  }
+  tbody td { padding: 14px 16px; border-bottom: 1px solid #eef1f5; }
+  tbody tr:hover { background: #f8fafc; }
+  .badge {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+  }
+  .badge-activo { background: #dcfce7; color: #15803d; }
+  .badge-baja { background: #fee2e2; color: #b91c1c; }
+  .vacio { padding: 3rem; text-align: center; color: #94a3b8; font-style: italic; }
+  .btn {
+    display: inline-block;
+    padding: 8px 16px;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-decoration: none;
+    border: none;
+    cursor: pointer;
+  }
+  .btn-primario { background: #2563eb; color: #fff; }
+  .btn-primario:hover { background: #1d4ed8; }
+  .btn-editar { background: #fef3c7; color: #92400e; }
+  .btn-editar:hover { background: #fde68a; }
+  .btn-eliminar { background: #fee2e2; color: #b91c1c; }
+  .btn-eliminar:hover { background: #fecaca; }
+  .btn-cancelar { background: #e2e8f0; color: #334155; }
+  .btn-cancelar:hover { background: #cbd5e1; }
+  .acciones { display: flex; gap: 8px; }
+  form.formulario {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    max-width: 480px;
+  }
+  .campo { display: flex; flex-direction: column; gap: 6px; }
+  .campo label { font-size: 0.8rem; font-weight: 600; color: #475569; }
+  .campo input[type="text"],
+  .campo input[type="email"] {
+    padding: 10px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    font-size: 0.95rem;
+  }
+  .campo-check { flex-direction: row; align-items: center; gap: 8px; }
+  .form-acciones { display: flex; gap: 10px; margin-top: 0.5rem; }
+  .error-msg {
+    background: #fee2e2;
+    color: #b91c1c;
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    display: none;
+  }
+`;
+
+function layout(
+  titulo: string,
+  sede: string,
+  contenidoBody: string,
+  scriptExtra = '',
+): string {
+  return `
+    <!DOCTYPE html>
+    <html lang="es">
+      <head>
+        <meta charset="UTF-8" />
+        <title>${escapeHtml(titulo)} - ${escapeHtml(sede)}</title>
+        <style>${ESTILOS}</style>
+      </head>
+      <body>
+        <div class="contenedor">
+          ${contenidoBody}
+        </div>
+        <script>${scriptExtra}</script>
+      </body>
+    </html>
+  `;
+}
+
+// =====================================================================
 // CONTROLLER (define las rutas HTTP)
 // =====================================================================
 @Controller('docentes')
 export class DocentesController {
   constructor(private readonly docentesService: DocentesService) {}
+
+  // ---------------- API REST (JSON) ----------------
 
   // POST /docentes/sede_umsa
   @Post(':sede')
@@ -225,8 +378,9 @@ export class DocentesController {
     return this.docentesService.remove(sede, id);
   }
 
-  // ---------- Vista HTML (tabla visual en el navegador) ----------
-  // GET /docentes/sede_umsa/vista/html
+  // ---------------- VISTAS HTML (CRUD visual con botones) ----------------
+
+  // GET /docentes/sede_umsa/vista/html  -> listado con botones Agregar/Editar/Eliminar
   @Get(':sede/vista/html')
   async vistaHtml(@Param('sede') sede: string, @Res() res: Response) {
     const docentes = await this.docentesService.findAll(sede);
@@ -236,122 +390,221 @@ export class DocentesController {
         (d: any) => `
         <tr>
           <td>${d.id_docente}</td>
-          <td>${d.nombre}</td>
-          <td>${d.apellido}</td>
-          <td>${d.ci}</td>
-          <td>${d.email}</td>
-          <td>${d.especialidad ?? '-'}</td>
+          <td>${escapeHtml(d.nombre)}</td>
+          <td>${escapeHtml(d.apellido)}</td>
+          <td>${escapeHtml(d.ci)}</td>
+          <td>${escapeHtml(d.email)}</td>
+          <td>${escapeHtml(d.especialidad ?? '-')}</td>
           <td>${
             d.activo
               ? '<span class="badge badge-activo">Activo</span>'
               : '<span class="badge badge-baja">Dado de baja</span>'
           }</td>
+          <td class="acciones">
+            <a class="btn btn-editar" href="/docentes/${sede}/vista/editar/${d.id_docente}">Editar</a>
+            <button class="btn btn-eliminar" onclick="eliminarDocente(${d.id_docente})">Eliminar</button>
+          </td>
         </tr>`,
       )
       .join('');
 
-    const html = `
-      <!DOCTYPE html>
-      <html lang="es">
-        <head>
-          <meta charset="UTF-8" />
-          <title>Docentes - ${sede}</title>
-          <style>
-            * { box-sizing: border-box; }
-            body {
-              font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-              margin: 0;
-              padding: 2.5rem;
-              background: linear-gradient(135deg, #eef2f7 0%, #e2e8f0 100%);
-              min-height: 100vh;
-              color: #1e293b;
-            }
-            .contenedor {
-              max-width: 1100px;
-              margin: 0 auto;
-              background: #fff;
-              border-radius: 16px;
-              box-shadow: 0 10px 30px rgba(0,0,0,0.08);
-              overflow: hidden;
-            }
-            .encabezado {
-              background: linear-gradient(135deg, #1e3a5f 0%, #2c5282 100%);
-              color: #fff;
-              padding: 2rem 2.5rem;
-            }
-            .encabezado h1 {
-              margin: 0;
-              font-size: 1.6rem;
-              font-weight: 600;
-            }
-            .encabezado p {
-              margin: 0.4rem 0 0;
-              opacity: 0.85;
-              font-size: 0.9rem;
-              letter-spacing: 0.02em;
-              text-transform: uppercase;
-            }
-            .cuerpo { padding: 1.5rem 2.5rem 2.5rem; }
-            table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
-            thead th {
-              text-align: left;
-              padding: 12px 16px;
-              color: #64748b;
-              font-weight: 600;
-              font-size: 0.75rem;
-              text-transform: uppercase;
-              letter-spacing: 0.05em;
-              border-bottom: 2px solid #e2e8f0;
-            }
-            tbody td {
-              padding: 14px 16px;
-              border-bottom: 1px solid #eef1f5;
-            }
-            tbody tr:hover { background: #f8fafc; }
-            .badge {
-              display: inline-block;
-              padding: 4px 12px;
-              border-radius: 999px;
-              font-size: 0.78rem;
-              font-weight: 600;
-            }
-            .badge-activo { background: #dcfce7; color: #15803d; }
-            .badge-baja { background: #fee2e2; color: #b91c1c; }
-            .vacio {
-              padding: 3rem;
-              text-align: center;
-              color: #94a3b8;
-              font-style: italic;
-            }
-          </style>
-        </head>
-        <body>
-          <div class="contenedor">
-            <div class="encabezado">
-              <h1>👨‍🏫 Planta docente</h1>
-              <p>${sede}</p>
-            </div>
-            <div class="cuerpo">
-              ${
-                docentes.length === 0
-                  ? '<div class="vacio">No hay docentes registrados en esta sede todavía.</div>'
-                  : `<table>
-                      <thead>
-                        <tr>
-                          <th>ID</th><th>Nombre</th><th>Apellido</th><th>CI</th>
-                          <th>Email</th><th>Especialidad</th><th>Estado</th>
-                        </tr>
-                      </thead>
-                      <tbody>${filas}</tbody>
-                    </table>`
-              }
-            </div>
-          </div>
-        </body>
-      </html>
+    const body = `
+      <div class="encabezado">
+        <div>
+          <h1>👨‍🏫 Planta docente</h1>
+          <p>${escapeHtml(sede)}</p>
+        </div>
+        <a class="btn btn-primario" href="/docentes/${sede}/vista/nuevo">+ Agregar docente</a>
+      </div>
+      <div class="cuerpo">
+        ${
+          docentes.length === 0
+            ? '<div class="vacio">No hay docentes registrados en esta sede todavía.</div>'
+            : `<table>
+                <thead>
+                  <tr>
+                    <th>ID</th><th>Nombre</th><th>Apellido</th><th>CI</th>
+                    <th>Email</th><th>Especialidad</th><th>Estado</th><th>Acciones</th>
+                  </tr>
+                </thead>
+                <tbody>${filas}</tbody>
+              </table>`
+        }
+      </div>
     `;
 
-    res.type('html').send(html);
+    const script = `
+      async function eliminarDocente(id) {
+        if (!confirm('¿Dar de baja a este docente? (baja lógica, no se borra el histórico)')) return;
+        const resp = await fetch('/docentes/${sede}/' + id, { method: 'DELETE' });
+        if (resp.ok) {
+          location.reload();
+        } else {
+          const data = await resp.json().catch(() => ({}));
+          alert('Error al eliminar: ' + (data.message || resp.statusText));
+        }
+      }
+    `;
+
+    res.type('html').send(layout('Docentes', sede, body, script));
+  }
+
+  // GET /docentes/sede_umsa/vista/nuevo  -> formulario para agregar
+  @Get(':sede/vista/nuevo')
+  async vistaNuevo(@Param('sede') sede: string, @Res() res: Response) {
+    const body = `
+      <div class="encabezado">
+        <div>
+          <h1>➕ Agregar docente</h1>
+          <p>${escapeHtml(sede)}</p>
+        </div>
+      </div>
+      <div class="cuerpo">
+        <div id="error" class="error-msg"></div>
+        <form class="formulario" id="formNuevo">
+          <div class="campo">
+            <label for="nombre">Nombre</label>
+            <input type="text" id="nombre" name="nombre" required />
+          </div>
+          <div class="campo">
+            <label for="apellido">Apellido</label>
+            <input type="text" id="apellido" name="apellido" required />
+          </div>
+          <div class="campo">
+            <label for="ci">CI</label>
+            <input type="text" id="ci" name="ci" required />
+          </div>
+          <div class="campo">
+            <label for="email">Email</label>
+            <input type="email" id="email" name="email" required />
+          </div>
+          <div class="campo">
+            <label for="especialidad">Especialidad</label>
+            <input type="text" id="especialidad" name="especialidad" />
+          </div>
+          <div class="campo campo-check">
+            <input type="checkbox" id="activo" name="activo" checked />
+            <label for="activo">Activo</label>
+          </div>
+          <div class="form-acciones">
+            <button type="submit" class="btn btn-primario">Guardar</button>
+            <a class="btn btn-cancelar" href="/docentes/${sede}/vista/html">Cancelar</a>
+          </div>
+        </form>
+      </div>
+    `;
+
+    const script = `
+      document.getElementById('formNuevo').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const errorDiv = document.getElementById('error');
+        errorDiv.style.display = 'none';
+        const dto = {
+          nombre: document.getElementById('nombre').value,
+          apellido: document.getElementById('apellido').value,
+          ci: document.getElementById('ci').value,
+          email: document.getElementById('email').value,
+          especialidad: document.getElementById('especialidad').value || undefined,
+          activo: document.getElementById('activo').checked,
+        };
+        const resp = await fetch('/docentes/${sede}', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(dto),
+        });
+        if (resp.ok) {
+          window.location.href = '/docentes/${sede}/vista/html';
+        } else {
+          const data = await resp.json().catch(() => ({}));
+          errorDiv.textContent = data.message || 'Error al guardar el docente';
+          errorDiv.style.display = 'block';
+        }
+      });
+    `;
+
+    res.type('html').send(layout('Agregar docente', sede, body, script));
+  }
+
+  // GET /docentes/sede_umsa/vista/editar/5  -> formulario para editar (precargado)
+  @Get(':sede/vista/editar/:id')
+  async vistaEditar(
+    @Param('sede') sede: string,
+    @Param('id', ParseIntPipe) id: number,
+    @Res() res: Response,
+  ) {
+    const docente: any = await this.docentesService.findOne(sede, id);
+
+    const body = `
+      <div class="encabezado">
+        <div>
+          <h1>✏️ Editar docente</h1>
+          <p>${escapeHtml(sede)} · ID ${docente.id_docente}</p>
+        </div>
+      </div>
+      <div class="cuerpo">
+        <div id="error" class="error-msg"></div>
+        <form class="formulario" id="formEditar">
+          <div class="campo">
+            <label for="nombre">Nombre</label>
+            <input type="text" id="nombre" name="nombre" value="${escapeHtml(docente.nombre)}" required />
+          </div>
+          <div class="campo">
+            <label for="apellido">Apellido</label>
+            <input type="text" id="apellido" name="apellido" value="${escapeHtml(docente.apellido)}" required />
+          </div>
+          <div class="campo">
+            <label for="ci">CI</label>
+            <input type="text" id="ci" name="ci" value="${escapeHtml(docente.ci)}" required />
+          </div>
+          <div class="campo">
+            <label for="email">Email</label>
+            <input type="email" id="email" name="email" value="${escapeHtml(docente.email)}" required />
+          </div>
+          <div class="campo">
+            <label for="especialidad">Especialidad</label>
+            <input type="text" id="especialidad" name="especialidad" value="${escapeHtml(docente.especialidad ?? '')}" />
+          </div>
+          <div class="campo campo-check">
+            <input type="checkbox" id="activo" name="activo" ${docente.activo ? 'checked' : ''} />
+            <label for="activo">Activo</label>
+          </div>
+          <div class="form-acciones">
+            <button type="submit" class="btn btn-primario">Guardar cambios</button>
+            <a class="btn btn-cancelar" href="/docentes/${sede}/vista/html">Cancelar</a>
+          </div>
+        </form>
+      </div>
+    `;
+
+    const script = `
+      document.getElementById('formEditar').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const errorDiv = document.getElementById('error');
+        errorDiv.style.display = 'none';
+        const dto = {
+          nombre: document.getElementById('nombre').value,
+          apellido: document.getElementById('apellido').value,
+          ci: document.getElementById('ci').value,
+          email: document.getElementById('email').value,
+          especialidad: document.getElementById('especialidad').value || undefined,
+          activo: document.getElementById('activo').checked,
+        };
+        const resp = await fetch('/docentes/${sede}/${id}', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(dto),
+        });
+        if (resp.ok) {
+          window.location.href = '/docentes/${sede}/vista/html';
+        } else {
+          const data = await resp.json().catch(() => ({}));
+          errorDiv.textContent = data.message || 'Error al actualizar el docente';
+          errorDiv.style.display = 'block';
+        }
+      });
+    `;
+
+    res.type('html').send(layout('Editar docente', sede, body, script));
   }
 }
 
